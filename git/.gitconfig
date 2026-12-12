@@ -21,6 +21,7 @@
 	# o tracking - deprecated synonym for upstream.
 	# o current - push the current branch to a branch of the same name.
 	default = simple
+	autoSetupRemote = true
 
 [pull]
 	rebase = true
@@ -112,7 +113,8 @@
 	gpgsign = true
 
 [gpg]
-	program = /usr/local/bin/gpg
+ 	format = ssh
+	program = ssh
 
 [alias]
 	lg = log --color --graph --pretty=format:'%Cred%h%Creset -%C(yellow)%d%Creset %s %Cgreen(%cr) %C(bold blue)<%an>%Creset' --abbrev-commit --all

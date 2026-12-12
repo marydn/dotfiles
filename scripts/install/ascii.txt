@@ -1,0 +1,45 @@
+          .
+        ('
+        '|
+        |'
+       [::]
+       [::]   _......_
+       [::].-'      _.-`.
+       [:.'    .-. '-._.-`.
+       [/ /\   |  \        `-..
+       / / |   `-.'      .-.   `-.
+      /  `-'            (   `.    `.
+     |           /\      `-._/      \
+     '    .'\   /  `.           _.-'|
+    /    /  /   \_.-'        _.':;:/
+  .'     \_/             _.-':;_.-'
+ /   .-.             _.-' \;.-'
+/   (   \       _..-'     |
+\    `._/  _..-'    .--.  |
+ `-.....-'/  _ _  .'    '.|
+          | |_|_| |      | \  (o)
+     (o)  | |_|_| |      | | (\'/)
+    (\'/)/  ''''' |     o|  \;:;
+     :;  |        |      |  |/)
+      ;: `-.._    /__..--'\.' ;:
+          :;  `--' :;   :;
+
+
+   🍄 Some post-install steps...
+
+      * Note: You will have to log out and back in for Zsh to be set as the default shell.
+              If you don't want to log out now, enter 'zsh'
+ 
+ 
+      * Press Ctrl + a, then I to load Tmux plugins
+ 
+      * In Gnome Terminal preferences, set Nord as your default profile
+      * In iTerm, set your color profile to Nord:
+            Select Nord in iTerm2 > Settings > Profiles > Colors > Color Presets.
+ 
+      * In iTerm, set an appropriate font (e.g. Inconsolata for Powerline):
+            Select Inconsolata for Powerline > Settings > Profiles > Text > Font.
+ 
+ 
+   🦙 Installation completed!
+

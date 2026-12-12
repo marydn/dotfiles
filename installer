@@ -1,119 +1,188 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 set -o errexit
 set -o nounset
-set -o xtrace
 set -o pipefail
+
+#DEBUG=1
+DOTFILES_LOCAL_PATH="$HOME/Projects/dotfiles"
 
 export DOTFILES_PATH="$HOME/.dotfiles"
 export DOTFILES_CUSTOM_REPOSITORY="https://github.com/marydn/dotfiles.git"
 
-echo
-echo "🚀 Dotfiles installer!"
-echo "-------------------------------------------------"
-echo
-echo "🎯 Installing basic packages"
-sudo apt install -y --quiet git
-echo
-echo "🖊 Installing neovim"
-sudo snap install --beta nvim --classic
-echo
-echo "🤖 Installing noobs-term"
-sh -c "$(curl -fsSL https://raw.githubusercontent.com/aaronkjones/noobs-term/master/noobs-term.sh)"
-echo
-echo -e '\e[0m' # Reset colors from previous scripts
-echo
+# Colors for this script
+ncolors=""
 
-# make git be quiet
-quiet_git() {
-	stdout=$(mktemp)
-	stderr=$(mktemp)
-
-	if ! git "$@" </dev/null >"$stdout" 2>"$stderr"; then
-		cat "$stderr" >&2
-		rm -f "$stdout" "$stderr"
-		exit 1
-	fi
-
-	rm -f "$stdout" "$stderr"
-}
-
-# backup dotfiles
-backup_dotfiles() {
-	echo "Backing up dotfiles from installation..."
-	cp -rf "$DOTFILES_PATH" "$DOTFILES_PATH.backup" 2>/dev/null || :
-	echo "Done"
-}
-
-# install dotfiles
-install_dotfiles() {
-	echo "Installing dotfiles into $DOTFILES_PATH..."
-	quiet_git clone --depth=1 "$DOTFILES_CUSTOM_REPOSITORY" "$DOTFILES_PATH"
-
-	echo "Symbolically linking dotfiles to home directory (e.g. ln -s $DOTFILES_PATH/.zshrc $HOME/.zshrc)"
-	find "$DOTFILES_PATH" -type f -name ".*" -exec ln -sf {} "$HOME" \; >/dev/null 2>&1
-}
-
-# remove dotfiles
-remove_old_dotfiles() {
-	echo "Removing old dotfiles..."
-	rm -rf "$DOTFILES_PATH"
-	echo "Done"
-}
-
-config_git() {
-  echo " 🔭 Setting Git config"
-  echo
-  read -rp "    Email       : " git_email
-  read -rp "    Name        : " git_name
-  read -rp "    Signing key : " git_key_id
-  echo
-
-  git config --global user.email "$git_email"
-  git config --global user.name "$git_name"
-  git config --global user.signingkey "$git_key_id"
-  git config --global gpg.program "$(which gpg)"
-
-  echo "Done"
-}
-
-
-echo
-echo "🍄 Init customization"
-echo "-------------------------------------------------"
-echo
-
-# backup and remove dotfiles
-if [ -d "$DOTFILES_PATH" ]; then
-	echo "Old dotfiles exist"
-	echo
-	backup_dotfiles
-	echo
-	remove_old_dotfiles
-	echo
+if command -v tput >/dev/null 2>&1; then
+    ncolors=$(tput colors 2>/dev/null) || ncolors=""
 fi
 
-# install dotfiles
+if [ -t 1 ] && [ -n "$ncolors" ] && [ "$ncolors" -ge 8 ]; then
+    RED="$(tput setaf 1)"
+    GREEN="$(tput setaf 2)"
+    YELLOW="$(tput setaf 3)"
+    BLUE="$(tput setaf 4)"
+    PURP="$(tput setaf 5)"
+    CYAN="$(tput setaf 6)"
+    BOLD="$(tput bold)"
+    NORMAL="$(tput sgr0)"
+else
+    RED=""
+    GREEN=""
+    YELLOW=""
+    BLUE=""
+    PURP=""
+    CYAN=""
+    BOLD=""
+    NORMAL=""
+fi
+
+is_enabled() {
+    [[ "${1:-}" == "1" || "${1:-}" == "true" ]]
+}
+
+log_info() {
+    echo "${CYAN}[INFO]${NORMAL} $*"
+}
+
+log_warning() {
+    echo "${YELLOW}[WARNING]${NORMAL} $*"
+}
+
+log_error() {
+    echo "${RED}[ERROR] $*${NORMAL}" >&2
+}
+
+title() {
+    echo
+    echo "${PURP}${BOLD}$*${NORMAL}"
+    echo "${NORMAL}-----------------------------------------------------------------------------------${NORMAL}"
+    echo
+}
+
+is_macos() {
+    [[ "$(uname -s)" == "Darwin" ]]
+}
+
+is_macos_arm() {
+    [[ "$(uname -s)" == "Darwin" ]] && [[ "$(uname -m)" == "arm64" ]]
+}
+
+is_linux() {
+    [[ "$(uname -s)" == "Linux" ]]
+}
+
+install_git() {
+    log_info "Checking if Git is installed..."
+
+    # Check whether Git is already working.
+    if command -v git &>/dev/null && git --version &>/dev/null; then
+        log_warning "Git is already installed: $(git --version)"
+        return 0
+    fi
+
+    log_info "Git is not installed. Installing it..."
+
+    if is_linux; then
+        if command -v apt-get &>/dev/null; then
+            sudo apt-get update && sudo apt-get install -y --quiet git
+        elif command -v dnf &>/dev/null; then
+            sudo dnf install -y git
+        elif command -v pacman &>/dev/null; then
+            sudo pacman -S --needed --noconfirm git
+        else
+            log_error "Unsupported Linux package manager."
+            return 1
+        fi
+    fi
+
+    if is_macos_arm; then
+        if command -v brew &>/dev/null; then
+            brew install git || {
+                log_error "Could not install Git using Homebrew."
+                return 1
+            }
+        fi
+    fi
+
+    log_info "Git installed successfully: $(git --version)"
+}
+
+backup_dotfiles() {
+    log_info "Backing up dotfiles from a previous installation..."
+    local backup_dir="$DOTFILES_PATH.backup.$(date +%Y%m%d_%H%M%S)"
+    mv -n "$DOTFILES_PATH" "$backup_dir" 2>/dev/null || {
+        log_error "Could not backup the previous dotfiles installation..."
+        return 1
+    }
+    log_info "Done"
+}
+
+install_dotfiles() {
+    if [ -d "$DOTFILES_PATH" ]; then
+        log_warning "Old dotfiles exist..."
+        backup_dotfiles
+    fi
+
+    log_info "Installing dotfiles into $DOTFILES_PATH..."
+
+    if is_enabled "${DEBUG:-}"; then
+        log_warning "Copying local project to debug..."
+        cp -R "$DOTFILES_LOCAL_PATH" "$DOTFILES_PATH" || {
+            log_error "Could not copy the project to $DOTFILES_PATH"
+            return 1
+        }
+        log_info "Removing Git and IDE from local copy..."
+        rm -rf "$DOTFILES_PATH/.git"
+        rm -rf "$DOTFILES_PATH/.idea"
+    else
+        log_info "Cloning the repo..."
+        quiet_git clone --depth 1 "$DOTFILES_CUSTOM_REPOSITORY" "$DOTFILES_PATH"
+    fi
+
+    log_info "Done."
+}
+
+load_dotfiles() {
+    log_info "Loading dotfiles..."
+
+    source "$DOTFILES_PATH/scripts/install/common.sh"
+
+    if is_macos_arm; then
+        log_info "🍎 macOS ARM detected..."
+        source "$DOTFILES_PATH/scripts/install/macos.sh"
+    fi
+
+    if is_linux; then
+        log_info "Linux Debian-based detected..."
+        source "$DOTFILES_PATH/scripts/install/debian.sh"
+    fi
+
+    log_info "Done."
+}
+
+title " 🚀 Dotfiles installer!"
+
+if is_enabled "${DEBUG:-}"; then
+    log_warning " ⚠️  Debug mode enabled"
+fi
+
+if ! is_linux && ! is_macos_arm; then
+    log_error "Unsupported operating system. This installer only supports macOS (ARM), and Linux systems."
+    exit
+fi
+
+install_git
 install_dotfiles
-echo
-
+load_dotfiles
+install_basic_os
+install_oh_my_zsh
+install_oh_my_zsh_plugins
+install_oh_my_zsh_spaceship_theme
+install_tmux_plugin_manager
+install_iterm2_nord_theme
+install_powerline_fonts
+install_symlinks
 config_git
-echo
-
-cat "$DOTFILES_PATH/ascii.txt"
-echo
-echo
-echo
-echo "      * Note: You will have to log out and back in for Zsh to be set as the default shell."
-echo "              If you don't want to log out now, enter 'zsh'"
-echo 
-echo 
-echo '      * Press Ctrl + a, then I to load Tmux plugins'
-echo 
-echo '      * In Gnome Terminal preferences, set Nord as your default profile'
-echo '      * In iTerm, set your color profile to Nord'
-echo 
-echo '      * Set an appropriate font (e.g. Inconsolata for Powerline)'
-echo 
-echo 
-echo " 🦙 Installation completed"
+setup_oh_my_zsh_default_shell
+show_completed_message
