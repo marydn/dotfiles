@@ -7,7 +7,7 @@ This is my personal setup for my terminal. I'm currently using macOS.
 Execute the [`installer`](installer) from your terminal in order to avoid even having to manually install git!
 
 ```bash
-bash <(curl -s https://raw.githubusercontent.com/marydn/dotfiles/master/installer)
+bash <(curl -s https://raw.githubusercontent.com/marydn/dotfiles/main/installer)
 ```
 
 ### Post-install steps
