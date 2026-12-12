@@ -137,7 +137,7 @@ install_dotfiles() {
         rm -rf "$DOTFILES_PATH/.idea"
     else
         log_info "Cloning the repo..."
-        quiet_git clone --depth 1 "$DOTFILES_CUSTOM_REPOSITORY" "$DOTFILES_PATH"
+        git clone --depth 1 "$DOTFILES_CUSTOM_REPOSITORY" "$DOTFILES_PATH"
     fi
 
     log_info "Done."
