@@ -5,16 +5,42 @@ set -o nounset
 set -o pipefail
 
 quiet_git() {
-	stdout=$(mktemp)
-	stderr=$(mktemp)
+    stdout=$(mktemp)
+    stderr=$(mktemp)
 
-	if ! git "$@" </dev/null >"$stdout" 2>"$stderr"; then
-		cat "$stderr" >&2
-		rm -f "$stdout" "$stderr"
-		exit 1
-	fi
+    if ! git "$@" </dev/null >"$stdout" 2>"$stderr"; then
+        cat "$stderr" >&2
+        rm -f "$stdout" "$stderr"
+        exit 1
+    fi
 
-	rm -f "$stdout" "$stderr"
+    rm -f "$stdout" "$stderr"
+}
+
+clone_git_repo() {
+    local repo="$1"
+    local target_dir="$2"
+    
+    if [[ -d "$target_dir" ]]; then
+        if ! git -C "$target_dir" rev-parse --is-inside-work-tree &>/dev/null; then
+            log_error "Directory $target_dir exists but is not a Git repository."
+            return 1
+        fi
+
+        log_warning "Updating $target_dir..."
+        quiet_git -C "$target_dir" pull --ff-only || {
+            log_error "Could not update $target_dir."
+            return 1
+        }
+    else
+        log_info "Installing $target_dir..."
+        mkdir -p "$(dirname "$target_dir")"
+
+        quiet_git clone --depth 1 "$repo" "$target_dir" || {
+            log_error "Could not install $target_dir."
+            return 1
+        }
+    fi
 }
 
 install_oh_my_zsh() {
@@ -47,33 +73,6 @@ install_oh_my_zsh() {
     log_info "Oh My Zsh installed successfully."
 }
 
-install_oh_my_zsh_plugin() {
-    local name="$1"
-    local repo="$2"
-    local plugin_dir="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins/$name"
-
-    if [[ -d "$plugin_dir" ]]; then
-        if ! git -C "$plugin_dir" rev-parse --is-inside-work-tree &>/dev/null; then
-            log_error "$name exists but is not a Git repository."
-            return 1
-        fi
-
-        log_warning "Updating $name..."
-        git -C "$plugin_dir" pull --ff-only || {
-            log_error "Could not update $name."
-            return 1
-        }
-    else
-        log_info "Installing $name..."
-        mkdir -p "$(dirname "$plugin_dir")"
-
-        quiet_git clone --depth 1 "$repo" "$plugin_dir" || {
-            log_error "Could not install $name."
-            return 1
-        }
-    fi
-}
-
 install_oh_my_zsh_plugins() {
     if [[ ! -d "${ZSH:-$HOME/.oh-my-zsh}" ]]; then
         log_error "Oh My Zsh is not installed."
@@ -85,10 +84,12 @@ install_oh_my_zsh_plugins() {
         return 1
     fi
 
-    install_oh_my_zsh_plugin "zsh-autosuggestions" "https://github.com/zsh-users/zsh-autosuggestions.git" || return 1
-    install_oh_my_zsh_plugin "zsh-completions" "https://github.com/zsh-users/zsh-completions.git" || return 1
-    install_oh_my_zsh_plugin "zsh-history-substring-search" "https://github.com/zsh-users/zsh-history-substring-search.git" || return 1
-    install_oh_my_zsh_plugin "zsh-syntax-highlighting" "https://github.com/zsh-users/zsh-syntax-highlighting.git" || return 1
+    local plugin_dir="${ZSH_CUSTOM:-$HOME/.oh-my-zsh/custom}/plugins"
+
+    clone_git_repo "https://github.com/zsh-users/zsh-autosuggestions.git" "$plugin_dir/zsh-autosuggestions"
+    clone_git_repo "https://github.com/zsh-users/zsh-completions.git" "$plugin_dir/zsh-completions"
+    clone_git_repo "https://github.com/zsh-users/zsh-history-substring-search.git" "$plugin_dir/zsh-history-substring-search"
+    clone_git_repo "https://github.com/zsh-users/zsh-syntax-highlighting.git" "$plugin_dir/zsh-syntax-highlighting"
 
     log_info "Oh My Zsh plugins installed successfully."
 }
@@ -102,25 +103,7 @@ install_oh_my_zsh_spaceship_theme() {
         return 1
     fi
 
-    if [[ -d "$tpm_dir" ]]; then
-        if ! git -C "$tpm_dir" rev-parse --is-inside-work-tree &>/dev/null; then
-            log_error "Oh My Zsh Spaceship theme directory exists but is not a Git repository."
-            return 1
-        fi
-
-        log_warning "Updating Oh My Zsh Spaceship theme..."
-        quiet_git -C "$tpm_dir" pull --ff-only || {
-            log_error "Could not update Oh My Zsh Spaceship theme."
-            return 1
-        }
-    else
-        log_info "Installing Spaceship theme for Oh My Zsh..."
-
-        quiet_git clone --depth 1 "$repo" "$tpm_dir" || {
-            log_error "Could not install Oh My Zsh Spaceship theme."
-            return 1
-        }
-    fi
+    clone_git_repo "$repo" "$tpm_dir"
 
     log_info "Oh My Zsh Spaceship theme installed."
 }
@@ -139,34 +122,15 @@ install_tmux_plugin_manager() {
         return 1
     fi
 
-    if [[ -d "$tpm_dir" ]]; then
-        if ! git -C "$tpm_dir" rev-parse --is-inside-work-tree &>/dev/null; then
-            log_error "TPM directory exists but is not a Git repository."
-            return 1
-        fi
-
-        log_warning "Updating Tmux Plugin Manager..."
-        quiet_git -C "$tpm_dir" pull --ff-only || {
-            log_error "Could not update TPM."
-            return 1
-        }
-    else
-        log_info "Installing Tmux Plugin Manager..."
-        mkdir -p "$(dirname "$tpm_dir")"
-
-        quiet_git clone --depth 1 "$repo" "$tpm_dir" || {
-            log_error "Could not install TPM."
-            return 1
-        }
-    fi
+    clone_git_repo "$repo" "$tpm_dir"
 
     log_info "Tmux Plugin Manager installed successfully."
 }
 
 install_iterm2_nord_theme() {
-    local repo_dir="$HOME/.local/share/nord-iterm2"
+    local target_dir="$HOME/.local/share/nord-iterm2"
     local repo="https://github.com/nordtheme/iterm2.git"
-    local theme_file="$repo_dir/src/xml/Nord.itermcolors"
+    local theme_file="$target_dir/src/xml/Nord.itermcolors"
 
     if ! is_macos; then
         log_error "iTerm2 Nord theme requires macOS."
@@ -179,18 +143,7 @@ install_iterm2_nord_theme() {
         return 1
     fi
 
-    if [[ -d "$repo_dir" ]]; then
-        log_warning "Updating iTerm2 Nord theme..."
-        git -C "$repo_dir" pull --ff-only || return 1
-    else
-        log_info "Downloading iTerm2 Nord theme..."
-        mkdir -p "$(dirname "$repo_dir")"
-
-        quiet_git clone --depth 1 "$repo" "$repo_dir" || {
-            log_error "Could not install iTerm2 Nord theme."
-            return 1
-        }
-    fi
+    clone_git_repo "$repo" "$target_dir"
 
     if [[ ! -f "$theme_file" ]]; then
         log_error "Nord.itermcolors not found."
@@ -218,27 +171,10 @@ install_powerline_fonts() {
         return 1
     fi
 
-    if [[ -d "$tpm_dir" ]]; then
-        if ! git -C "$tpm_dir" rev-parse --is-inside-work-tree &>/dev/null; then
-            log_error "Powerline fonts directory exists but is not a Git repository."
-            return 1
-        fi
+    clone_git_repo "$repo" "$tpm_dir"
 
-        log_warning "Updating Powerline fonts..."
-        quiet_git -C "$tpm_dir" pull --ff-only || {
-            log_error "Could not update Powerline fonts."
-            return 1
-        }
-    else
-        log_info "Installing Powerline fonts..."
-
-        quiet_git clone --depth 1 "$repo" "$tpm_dir" || {
-            log_error "Could not install Powerline fonts."
-            return 1
-        }
-        cd "$tpm_dir" && ./install.sh
-        cd "$HOME" && rm -rf "$tpm_dir"
-    fi
+    cd "$tpm_dir" && ./install.sh
+    cd "$HOME" && rm -rf "$tpm_dir"
 
     log_info "Done"
 }
